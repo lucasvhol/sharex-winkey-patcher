@@ -1,6 +1,12 @@
-# ShareX WinKey Patcher
+<p align="center">
+  <img src="assets/logo.png" width="96" alt="ShareX WinKey Patcher" />
+</p>
 
-A lightweight, standalone Windows patcher that enables **ShareX** (v19+ / Avalonia) to natively intercept Windows-reserved key combinations such as **`Win + Shift + S`** without running external AutoHotkey scripts or background tools.
+<h1 align="center">ShareX WinKey Patcher</h1>
+
+<p align="center">
+  A lightweight, standalone Windows patcher that enables <strong>ShareX</strong> (v19+ / Avalonia) to natively intercept Windows-reserved key combinations such as <code>Win + Shift + S</code> without running external AutoHotkey scripts or background tools.
+</p>
 
 ## Why?
 Windows reserves system shortcuts like `Win + Shift + S` (Snipping Tool) at the OS shell level, causing Win32 `RegisterHotKey` to fail in ShareX.
