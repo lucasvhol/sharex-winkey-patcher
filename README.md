@@ -16,7 +16,22 @@ This patcher injects a minimal `WH_KEYBOARD_LL` fallback directly into `ShareX.H
 - **Native UI capture:** Pressing `Win + Shift + S` inside ShareX's **Hotkey settings** window is captured directly in the UI.
 - **Update-friendly:** Re-run `ShareX.WinKeyPatcher.exe` anytime after ShareX updates. Original `.bak` backups are created automatically and can be restored in one click.
 
-## Usage
+## Quick Install (PowerShell)
+Run in PowerShell (automatically downloads the latest release, prompts for UAC if needed, closes ShareX, patches, and relaunches it):
+```powershell
+irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1 | iex
+```
+
+To restore original files or open the GUI via PowerShell:
+```powershell
+# Restore original ShareX files
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Restore
+
+# Launch the GUI
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Gui
+```
+
+## Usage (GUI)
 1. Download **`ShareX.WinKeyPatcher.exe`** from [Releases](https://github.com/lucasvhol/sharex-winkey-patcher/releases).
 2. Run `ShareX.WinKeyPatcher.exe` (prompts for Administrator rights to modify `C:\Program Files\ShareX`).
 3. Click **Apply Patch** (or **Close ShareX & Patch** if ShareX is running).
