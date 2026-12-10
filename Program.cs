@@ -55,40 +55,66 @@ namespace ShareX.WinKeyPatcher
 
         private static int RunCli(string[] args)
         {
-            bool restore = args.Any(a => string.Equals(a, "--restore", StringComparison.OrdinalIgnoreCase));
-            bool check = args.Any(a => string.Equals(a, "--check", StringComparison.OrdinalIgnoreCase));
-            bool autoClose = args.Any(a => string.Equals(a, "--close", StringComparison.OrdinalIgnoreCase));
-            string targetDir = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))
-                ?? PatcherCore.DetectShareXDirectory();
-
-            if (check)
+            StreamWriter writer = null;
+            Action<string> log = delegate(string message)
             {
-                var info = PatcherCore.Inspect(targetDir);
-                Console.WriteLine("Directory: " + info.DirectoryPath);
-                Console.WriteLine("Version:   " + info.Version);
-                Console.WriteLine("Status:    " + info.Status);
-                return info.Status == PatchStatus.Patched ? 0 : 10;
-            }
+                if (writer != null) writer.WriteLine(message);
+                Console.WriteLine(message);
+            };
 
             try
             {
-                if (autoClose && PatcherCore.IsShareXRunningInDir(targetDir))
+                string logArg = args.FirstOrDefault(a => a.StartsWith("--log=", StringComparison.OrdinalIgnoreCase));
+                if (logArg != null)
                 {
-                    PatcherCore.CloseShareXInDir(targetDir, Console.WriteLine);
+                    writer = new StreamWriter(logArg.Substring(6), false);
+                    writer.AutoFlush = true;
                 }
+                bool restore = args.Any(a => string.Equals(a, "--restore", StringComparison.OrdinalIgnoreCase));
+                bool check = args.Any(a => string.Equals(a, "--check", StringComparison.OrdinalIgnoreCase));
+                bool patch = args.Any(a => string.Equals(a, "--patch", StringComparison.OrdinalIgnoreCase));
+                bool autoClose = args.Any(a => string.Equals(a, "--close", StringComparison.OrdinalIgnoreCase));
+                var paths = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+                if ((restore ? 1 : 0) + (check ? 1 : 0) + (patch ? 1 : 0) != 1 ||
+                    paths.Length > 1 || args.Any(a => a.StartsWith("--", StringComparison.Ordinal) &&
+                        !new[] { "--restore", "--check", "--patch", "--close" }.Contains(a, StringComparer.OrdinalIgnoreCase) &&
+                        !a.StartsWith("--log=", StringComparison.OrdinalIgnoreCase)))
+                {
+                    log("Usage: ShareX.WinKeyPatcher.exe --patch|--restore|--check [--close] [directory] [--log=path]");
+                    return 2;
+                }
+
+                string targetDir = paths.FirstOrDefault() ?? PatcherCore.DetectShareXDirectory();
+                log("Directory: " + targetDir);
+                if (check)
+                {
+                    var info = PatcherCore.Inspect(targetDir);
+                    log("Version: " + info.Version);
+                    log("Status: " + info.Status);
+                    if (info.Status == PatchStatus.Patched) return 0;
+                    if (info.Status == PatchStatus.Original) return 10;
+                    if (info.Status == PatchStatus.PartiallyPatched) return 12;
+                    return 11;
+                }
+
+                if (autoClose && PatcherCore.IsShareXRunningInDir(targetDir) &&
+                    !PatcherCore.CloseShareXInDir(targetDir, log))
+                    throw new InvalidOperationException("Could not close ShareX.");
 
                 if (restore)
-                {
-                    return PatcherCore.RestoreBackups(targetDir, Console.WriteLine) ? 0 : 1;
-                }
+                    return PatcherCore.RestoreBackups(targetDir, log) ? 0 : 1;
 
-                PatcherCore.ApplyPatch(targetDir, Console.WriteLine);
+                PatcherCore.ApplyPatch(targetDir, log);
                 return 0;
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine("Error: " + ex.Message);
+                log("Error: " + ex);
                 return 1;
+            }
+            finally
+            {
+                if (writer != null) writer.Dispose();
             }
         }
     }

@@ -197,116 +197,213 @@ namespace ShareX.WinKeyPatcher
 
             string helpersPath = Path.Combine(targetDir, "ShareX.HelpersLib.dll");
             string shareXPath = Path.Combine(targetDir, "ShareX.dll");
+            byte[] originalHelpers = File.ReadAllBytes(helpersPath);
+            byte[] originalShareX = File.ReadAllBytes(shareXPath);
+            byte[] patchedHelpers = null;
+            byte[] patchedShareX = null;
 
-            CreateBackupIfMissing(helpersPath, log);
-            CreateBackupIfMissing(shareXPath, log);
-
-            var resolver = new DefaultAssemblyResolver();
-            resolver.AddSearchDirectory(targetDir);
-            var readerParams = new ReaderParameters { AssemblyResolver = resolver, ReadWrite = false, InMemory = true };
-
-            byte[] patchedHelpersBytes = null;
-            bool needRestoreHelpers = false;
-            using (var helpers = AssemblyDefinition.ReadAssembly(helpersPath, readerParams))
+            using (var resolver = new DefaultAssemblyResolver())
             {
-                if (IsHelpersLibPatched(helpers))
+                resolver.AddSearchDirectory(targetDir);
+                var readerParams = new ReaderParameters { AssemblyResolver = resolver, InMemory = true };
+                using (var helpers = AssemblyDefinition.ReadAssembly(new MemoryStream(originalHelpers), readerParams))
                 {
-                    log("ShareX.HelpersLib.dll is already patched (v2).");
-                }
-                else if (helpers.MainModule.GetType(HelperTypeFullName) != null)
-                {
-                    needRestoreHelpers = true;
-                }
-                else
-                {
-                    PatchHelpersLib(helpers);
-                    using (var ms = new MemoryStream())
+                    if (!IsHelpersLibPatched(helpers))
                     {
-                        helpers.Write(ms);
-                        patchedHelpersBytes = ms.ToArray();
+                        if (helpers.MainModule.GetType(HelperTypeFullName) != null)
+                        {
+                            byte[] backup = ReadMatchingBackup(helpersPath, originalHelpers, true);
+                            using (var clean = AssemblyDefinition.ReadAssembly(new MemoryStream(backup), readerParams))
+                            {
+                                PatchHelpersLib(clean);
+                                patchedHelpers = SerializeAssembly(clean);
+                            }
+                        }
+                        else
+                        {
+                            PatchHelpersLib(helpers);
+                            patchedHelpers = SerializeAssembly(helpers);
+                        }
+                    }
+                }
+
+                using (var sharex = AssemblyDefinition.ReadAssembly(new MemoryStream(originalShareX), readerParams))
+                {
+                    if (!IsShareXDllPatched(sharex))
+                    {
+                        PatchShareXDll(sharex, patchedHelpers ?? originalHelpers);
+                        patchedShareX = SerializeAssembly(sharex);
                     }
                 }
             }
-            if (needRestoreHelpers)
+
+            // Do not change either DLL until both generated assemblies have been verified.
+            using (var h = AssemblyDefinition.ReadAssembly(new MemoryStream(patchedHelpers ?? originalHelpers)))
+            using (var s = AssemblyDefinition.ReadAssembly(new MemoryStream(patchedShareX ?? originalShareX)))
             {
-                string bak = helpersPath + ".bak";
-                if (!File.Exists(bak))
-                    throw new InvalidOperationException("Old patch detected without .bak backup. Cannot upgrade.");
-                File.Copy(bak, helpersPath, true);
-                log("Upgrading ShareX.HelpersLib.dll from previous patch...");
-                using (var helpers = AssemblyDefinition.ReadAssembly(helpersPath, readerParams))
-                {
-                    PatchHelpersLib(helpers);
-                    using (var ms = new MemoryStream())
-                    {
-                        helpers.Write(ms);
-                        patchedHelpersBytes = ms.ToArray();
-                    }
-                }
-            }
-            if (patchedHelpersBytes != null)
-            {
-                File.WriteAllBytes(helpersPath, patchedHelpersBytes);
-                log("Patched ShareX.HelpersLib.dll (WH_KEYBOARD_LL Win-key hook + ILOnly).");
+                if (!IsHelpersLibPatched(h) || !IsShareXDllPatched(s))
+                    throw new InvalidOperationException("Generated patch did not pass marker verification.");
             }
 
-            byte[] patchedShareXBytes = null;
-            using (var sharex = AssemblyDefinition.ReadAssembly(shareXPath, readerParams))
+            if (patchedHelpers == null && patchedShareX == null)
             {
-                if (IsShareXDllPatched(sharex))
-                {
-                    log("ShareX.dll is already patched.");
-                }
-                else
-                {
-                    PatchShareXDll(sharex, helpersPath);
-                    using (var ms = new MemoryStream())
-                    {
-                        sharex.Write(ms);
-                        patchedShareXBytes = ms.ToArray();
-                    }
-                }
+                log("ShareX is already patched.");
+                return;
             }
-            if (patchedShareXBytes != null)
-            {
-                File.WriteAllBytes(shareXPath, patchedShareXBytes);
-                log("Patched ShareX.dll (UI Win-key capture support).");
-            }
+
+            EnsureCurrentBackup(helpersPath, originalHelpers, true, log);
+            EnsureCurrentBackup(shareXPath, originalShareX, false, log);
+            var changes = new Dictionary<string, byte[]>();
+            if (patchedHelpers != null) changes.Add(helpersPath, patchedHelpers);
+            if (patchedShareX != null) changes.Add(shareXPath, patchedShareX);
+            ReplaceAssemblies(targetDir, changes, new Dictionary<string, byte[]> {
+                { helpersPath, originalHelpers }, { shareXPath, originalShareX }
+            }, log);
         }
 
         public static bool RestoreBackups(string targetDir, Action<string> log)
         {
+            if (!IsValidShareXDir(targetDir))
+                throw new DirectoryNotFoundException("ShareX assemblies not found in: " + targetDir);
             if (IsShareXRunningInDir(targetDir))
                 throw new InvalidOperationException("ShareX is currently running. Close ShareX before restoring.");
 
-            string helpersPath = Path.Combine(targetDir, "ShareX.HelpersLib.dll");
-            string shareXPath = Path.Combine(targetDir, "ShareX.dll");
-            bool restoredAny = false;
-
-            foreach (string path in new[] { helpersPath, shareXPath })
+            var changes = new Dictionary<string, byte[]>();
+            var originals = new Dictionary<string, byte[]>();
+            foreach (string name in new[] { "ShareX.HelpersLib.dll", "ShareX.dll" })
             {
-                string bak = path + ".bak";
-                if (File.Exists(bak))
-                {
-                    File.Copy(bak, path, true);
-                    log("Restored " + Path.GetFileName(path) + " from .bak.");
-                    restoredAny = true;
-                }
-                else
-                {
-                    log("No backup found for " + Path.GetFileName(path) + ".");
-                }
+                string path = Path.Combine(targetDir, name);
+                byte[] current = File.ReadAllBytes(path);
+                originals.Add(path, current);
+                bool helpers = name == "ShareX.HelpersLib.dll";
+                if (IsModifiedAssembly(current, helpers))
+                    changes.Add(path, ReadMatchingBackup(path, current, helpers));
             }
-            return restoredAny;
+            if (changes.Count == 0)
+            {
+                log("ShareX is already original.");
+                return true;
+            }
+            ReplaceAssemblies(targetDir, changes, originals, log);
+            return true;
         }
 
-        private static void CreateBackupIfMissing(string path, Action<string> log)
+        private static byte[] SerializeAssembly(AssemblyDefinition assembly)
         {
-            string bak = path + ".bak";
-            if (!File.Exists(bak))
+            using (var stream = new MemoryStream())
             {
-                File.Copy(path, bak, false);
-                log("Created backup: " + Path.GetFileName(bak));
+                assembly.Write(stream);
+                return stream.ToArray();
+            }
+        }
+
+        private static bool IsModifiedAssembly(byte[] bytes, bool helpers)
+        {
+            using (var assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(bytes)))
+                return helpers ? assembly.MainModule.GetType(HelperTypeFullName) != null : IsShareXDllPatched(assembly);
+        }
+
+        private static byte[] ReadMatchingBackup(string path, byte[] current, bool helpers)
+        {
+            string backupPath = path + ".bak";
+            if (!File.Exists(backupPath))
+                throw new InvalidOperationException("Matching original backup missing for " + path + ". Reinstall ShareX before proceeding.");
+
+            byte[] backup = File.ReadAllBytes(backupPath);
+            using (var original = AssemblyDefinition.ReadAssembly(new MemoryStream(backup)))
+            using (var installed = AssemblyDefinition.ReadAssembly(new MemoryStream(current)))
+            {
+                if (original.Name.FullName != installed.Name.FullName ||
+                    original.MainModule.Mvid != installed.MainModule.Mvid ||
+                    IsModifiedAssembly(backup, helpers))
+                    throw new InvalidOperationException("Backup does not match the installed assembly or is already patched: " + backupPath);
+            }
+            return backup;
+        }
+
+        private static void EnsureCurrentBackup(string path, byte[] current, bool helpers, Action<string> log)
+        {
+            if (IsModifiedAssembly(current, helpers))
+            {
+                ReadMatchingBackup(path, current, helpers);
+                return;
+            }
+            string backup = path + ".bak";
+            if (File.Exists(backup) && File.ReadAllBytes(backup).SequenceEqual(current)) return;
+            string stage = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllBytes(stage, current);
+                if (File.Exists(backup)) File.Replace(stage, backup, null);
+                else File.Move(stage, backup);
+                log("Saved current original backup: " + Path.GetFileName(backup));
+            }
+            finally
+            {
+                if (File.Exists(stage)) File.Delete(stage);
+            }
+        }
+
+        // Each replacement is atomic on a supported filesystem. Roll back completed
+        // replacements on a caught failure; retain recovery files if rollback fails.
+        private static void ReplaceAssemblies(string targetDir, Dictionary<string, byte[]> changes,
+            Dictionary<string, byte[]> originals, Action<string> log)
+        {
+            var stages = new Dictionary<string, string>();
+            var recovery = new Dictionary<string, string>();
+            var completed = new List<string>();
+            bool preserveRecovery = false;
+            try
+            {
+                foreach (var entry in changes)
+                {
+                    string stage = entry.Key + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    stages.Add(entry.Key, stage);
+                    File.WriteAllBytes(stage, entry.Value);
+                    recovery.Add(entry.Key, stage + ".rollback");
+                }
+                if (IsShareXRunningInDir(targetDir))
+                    throw new InvalidOperationException("ShareX restarted before the patch could be committed.");
+                foreach (var entry in originals)
+                    if (!File.ReadAllBytes(entry.Key).SequenceEqual(entry.Value))
+                        throw new IOException("Assembly changed during patch preparation: " + entry.Key);
+
+                foreach (var entry in changes)
+                {
+                    File.Replace(stages[entry.Key], entry.Key, recovery[entry.Key]);
+                    completed.Add(entry.Key);
+                    if (!File.ReadAllBytes(entry.Key).SequenceEqual(entry.Value))
+                        throw new IOException("Replacement verification failed: " + entry.Key);
+                    log("Updated " + Path.GetFileName(entry.Key));
+                }
+            }
+            catch (Exception failure)
+            {
+                var errors = new List<string>();
+                foreach (string path in completed.AsEnumerable().Reverse())
+                {
+                    try
+                    {
+                        File.Replace(recovery[path], path, null);
+                        log("Rolled back " + Path.GetFileName(path));
+                    }
+                    catch (Exception rollbackFailure)
+                    {
+                        preserveRecovery = true;
+                        errors.Add(recovery[path] + ": " + rollbackFailure.Message);
+                    }
+                }
+                if (errors.Count > 0)
+                    throw new IOException("Rollback incomplete. Recovery files retained: " + string.Join("; ", errors), failure);
+                throw;
+            }
+            finally
+            {
+                foreach (string path in stages.Values.Concat(preserveRecovery ? Enumerable.Empty<string>() : recovery.Values.AsEnumerable()))
+                {
+                    try { if (File.Exists(path)) File.Delete(path); }
+                    catch (Exception ex) { log("Could not remove temporary file " + path + ": " + ex.Message); }
+                }
             }
         }
 
@@ -942,7 +1039,7 @@ namespace ShareX.WinKeyPatcher
             }
         }
 
-        private static void PatchShareXDll(AssemblyDefinition sharex, string patchedHelpersPath)
+        private static void PatchShareXDll(AssemblyDefinition sharex, byte[] patchedHelpers)
         {
             var mod = sharex.MainModule;
             mod.Attributes |= ModuleAttributes.ILOnly;
@@ -967,7 +1064,7 @@ namespace ShareX.WinKeyPatcher
                 }
             }
 
-            using (var helpers = AssemblyDefinition.ReadAssembly(patchedHelpersPath, new ReaderParameters { InMemory = true }))
+            using (var helpers = AssemblyDefinition.ReadAssembly(new MemoryStream(patchedHelpers), new ReaderParameters { InMemory = true }))
             {
                 var helperType = helpers.MainModule.GetType(HelperTypeFullName);
                 if (helperType == null) throw new InvalidOperationException("WinKeyHookHelper missing from ShareX.HelpersLib.dll.");

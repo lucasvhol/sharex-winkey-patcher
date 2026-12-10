@@ -1,4 +1,6 @@
 $ErrorActionPreference = "Stop"
+Push-Location $PSScriptRoot
+try {
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
 
@@ -14,4 +16,8 @@ if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
   /reference:lib\Mono.Cecil.dll `
   Program.cs PatcherCore.cs MainForm.cs
 
+if ($LASTEXITCODE -ne 0) { throw "C# compiler exited with code $LASTEXITCODE." }
 Write-Host "Built ShareX.WinKeyPatcher.exe"
+}
+
+finally { Pop-Location }

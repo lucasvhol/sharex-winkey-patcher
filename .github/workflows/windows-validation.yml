@@ -1,0 +1,20 @@
+name: Windows validation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: .\build.ps1
+      - name: Windows PowerShell 5.1 smoke tests
+        shell: powershell
+        run: .\tests\smoke.ps1
+      - name: PowerShell 7 smoke tests
+        shell: pwsh
+        run: .\tests\smoke.ps1
