@@ -16,8 +16,8 @@
   </p>
 
   <p>
+    <a href="#powershell-recommended">Quick start</a> ·
     <a href="#features">Features</a> ·
-    <a href="#usage">Usage</a> ·
     <a href="#compatibility">Compatibility</a> ·
     <a href="#building-from-source">Build from source</a> ·
     <a href="#license">License</a>
@@ -40,62 +40,50 @@ ShareX WinKey Patcher modifies the relevant managed assemblies to provide a nati
 - **Flexible interfaces** — graphical interface, PowerShell installer and CLI automation.
 - **Recovery and diagnostics** — version-aware backups, diagnostic logs and rollback on ordinary replacement failures in the updated executable.
 
-## Compatibility
-
-| Component | Requirement |
-| --- | --- |
-| Operating system | Windows 10 or Windows 11 |
-| ShareX | v19+ / Avalonia builds with compatible internal assembly structures |
-| Runtime | .NET Framework 4.x |
-| PowerShell | Windows PowerShell 5.1 or PowerShell 7 |
-| Permissions | Administrator privileges |
-
-> [!NOTE]
-> Compatibility depends on ShareX's internal assembly structure. The v19+ designation is the target, not a guarantee that every future version will work. The installer uses the latest published executable; newer source-only features require a corresponding release.
-
 ## Usage
 
-### PowerShell
+### PowerShell (recommended)
 
-Run the following command directly in PowerShell to apply the patch without cloning the repository:
+**For most users, PowerShell is all you need.** The installer handles applying the patch, checking its status, restoring original files and opening the optional graphical interface. No repository clone, manual executable management or compilation is required.
+
+Open PowerShell in Windows Terminal (Windows PowerShell 5.1 or PowerShell 7) and run the command for your desired operation. Administrator privileges are requested automatically.
+
+#### Apply the patch
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1)))
 ```
 
-<details>
-<summary><strong>Remote check, restore and GUI commands</strong></summary>
+After completion, open ShareX's **Hotkey settings** and assign <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> or another supported shortcut. After a compatible ShareX update, run the same command again if needed.
+
+#### Check patch status
 
 ```powershell
-$patcher = [scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))
-
-& $patcher -Check
-& $patcher -Restore
-& $patcher -Gui
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Check
 ```
 
-</details>
-
-Alternatively, from the repository directory, run:
+#### Restore the original assemblies
 
 ```powershell
-# Apply the patch
-.\install.ps1
-
-# Inspect patch status
-.\install.ps1 -Check
-
-# Restore the original assemblies
-.\install.ps1 -Restore
-
-# Open the graphical interface
-.\install.ps1 -Gui
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Restore
 ```
 
-The [installer](install.ps1) uses the latest published executable, requests administrator privileges, waits for completion and attempts to relaunch ShareX after a successful patch or restore if it was previously running and its path was detected.
+#### Open the graphical interface (optional)
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Gui
+```
+
+The GUI is optional; the PowerShell commands cover the normal patch and recovery workflow.
+
+> [!NOTE]
+> The [installer](install.ps1) obtains the latest published executable and waits for completion. It attempts to relaunch ShareX after a successful patch or restore if ShareX was previously running and its path was detected. The executable requires elevation, including for check mode.
+
+> [!IMPORTANT]
+> The one-line commands execute the current installer source from the repository's main branch. Only run them if you trust the source. For inspection or reproducible automation, review the script first and run a local copy from a trusted commit or release.
 
 <details>
-<summary><strong>Additional PowerShell options</strong></summary>
+<summary><strong>Advanced PowerShell options and local execution</strong></summary>
 
 | Parameter | Description |
 | --- | --- |
@@ -103,21 +91,35 @@ The [installer](install.ps1) uses the latest published executable, requests admi
 | `-Sha256 <hash>` | Verify the executable against a trusted SHA-256 hash before launch. |
 
 ```powershell
-.\install.ps1 -ShareXPath 'D:\Apps\ShareX'
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -ShareXPath 'D:\Apps\ShareX'
 ```
 
-The `-Check`, `-Restore` and `-Gui` modes are mutually exclusive. The executable manifest requires elevation even for check mode. GUI mode waits until the window closes.
+If you have a local copy of the reviewed installer, run it directly:
+
+```powershell
+.\install.ps1
+.\install.ps1 -Check
+.\install.ps1 -Restore
+.\install.ps1 -Gui
+```
+
+The installer uses `[scriptblock]::Create()` and the PowerShell call operator (`&`) for the remote invocation so that named parameters are passed directly. This does not verify the trustworthiness of the remote code. The `-Check`, `-Restore` and `-Gui` modes are mutually exclusive. GUI mode waits until the window closes.
 
 </details>
 
-### Graphical interface
+<details>
+<summary><strong>Graphical interface (alternative)</strong></summary>
 
-1. Run `ShareX.WinKeyPatcher.exe` and approve the administrator prompt.
-2. Select the ShareX installation directory if automatic detection fails.
-3. Click **Apply Patch** (or **Close ShareX & Patch** if ShareX is running).
-4. Open ShareX's **Hotkey settings** and assign your desired shortcut.
+1. Open the GUI using the PowerShell command above, or run `ShareX.WinKeyPatcher.exe` directly.
+2. Approve the administrator prompt.
+3. Select the ShareX installation directory if automatic detection fails.
+4. Click **Apply Patch** (or **Close ShareX & Patch** if ShareX is running).
+5. Open ShareX's **Hotkey settings** and assign your desired shortcut.
 
-### Command-line interface
+</details>
+
+<details>
+<summary><strong>Command-line interface (advanced automation)</strong></summary>
 
 Use an elevated PowerShell session. Because the patcher is a Windows GUI executable, use `Start-Process -Wait -PassThru` to retrieve reliable exit codes.
 
@@ -132,8 +134,7 @@ Start-Process .\ShareX.WinKeyPatcher.exe -ArgumentList '--check' -Wait -PassThru
 Start-Process .\ShareX.WinKeyPatcher.exe -ArgumentList '--restore', '--close' -Wait -PassThru
 ```
 
-<details>
-<summary><strong>CLI reference</strong></summary>
+#### CLI reference
 
 | Option | Description |
 | --- | --- |
@@ -156,6 +157,19 @@ Start-Process .\ShareX.WinKeyPatcher.exe -ArgumentList '--restore', '--close' -W
 Earlier releases use exit code 10 for all non-patched check statuses. Revised exit codes and file logging require the updated executable.
 
 </details>
+
+## Compatibility
+
+| Component | Requirement |
+| --- | --- |
+| Operating system | Windows 10 or Windows 11 |
+| ShareX | v19+ / Avalonia builds with compatible internal assembly structures |
+| Runtime | .NET Framework 4.x |
+| PowerShell | Windows PowerShell 5.1 or PowerShell 7 |
+| Permissions | Administrator privileges |
+
+> [!NOTE]
+> Compatibility depends on ShareX's internal assembly structure. The v19+ designation is the target, not a guarantee that every future version will work. The installer uses the latest published executable; newer source-only features require a corresponding release.
 
 ## How it works
 
