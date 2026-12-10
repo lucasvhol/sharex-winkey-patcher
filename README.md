@@ -19,7 +19,7 @@ This patcher injects a minimal `WH_KEYBOARD_LL` fallback directly into `ShareX.H
 ## Quick Install (PowerShell)
 Run in PowerShell (automatically downloads the latest release, prompts for UAC if needed, closes ShareX, patches, and relaunches it):
 ```powershell
-irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1 | iex
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1)))
 ```
 
 To restore original files or open the GUI via PowerShell:
@@ -30,6 +30,12 @@ To restore original files or open the GUI via PowerShell:
 # Launch the GUI
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))) -Gui
 ```
+
+The installer waits for the executable to exit, uses a unique temporary download directory, and preserves diagnostic logs when supported by the release. For a custom installation, pass `-ShareXPath 'D:\Apps\ShareX'` to the script block. Pass `-Check` to inspect without modifying ShareX, or `-Sha256` with a trusted release hash to verify the download before launch. Check mode also requires elevation because the executable manifest requires it. The GUI invocation waits until the window closes.
+
+The updated executable prepares both assemblies before changing either and rolls back completed replacements on ordinary write failures. Backups are tied to the original assembly identity and module ID; outdated backups are refused. This is not a crash-atomic multi-file transaction: after power loss or forced termination, inspect the installation before retrying.
+
+CLI exit codes: 0 success/patched, 1 operation failed, 2 invalid arguments, 10 original, 11 missing/unreadable, 12 partially patched. Older releases use 10 for all non-patched statuses. Persistent CLI logs and the new status codes require a release built from the updated source.
 
 ## Usage (GUI)
 1. Download **`ShareX.WinKeyPatcher.exe`** from [Releases](https://github.com/lucasvhol/sharex-winkey-patcher/releases).
