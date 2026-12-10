@@ -57,7 +57,26 @@ ShareX WinKey Patcher modifies the relevant managed assemblies to provide a nati
 
 ### PowerShell
 
-From the repository directory, run:
+Run the following command directly in PowerShell to apply the patch without cloning the repository:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1)))
+```
+
+<details>
+<summary><strong>Remote check, restore and GUI commands</strong></summary>
+
+```powershell
+$patcher = [scriptblock]::Create((irm https://raw.githubusercontent.com/lucasvhol/sharex-winkey-patcher/main/install.ps1))
+
+& $patcher -Check
+& $patcher -Restore
+& $patcher -Gui
+```
+
+</details>
+
+Alternatively, from the repository directory, run:
 
 ```powershell
 # Apply the patch
